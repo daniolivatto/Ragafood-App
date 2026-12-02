@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAGAFOOD - Nuvem em Tempo Real</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .font-mono-receipt {
+            font-family: 'JetBrains Mono', 'Courier New', monospace;
+        }
+
+        @media print {
+            @page {
+                margin: 0;
+                size: auto;
+            }
+            body {
+                background-color: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            #app-ui, #toast-container, #modal-container {
+                display: none !important;
+            }
+            #print-area {
+                display: block !important;
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                max-width: 80mm;
+                padding: 4mm;
+                color: #000000 !important;
+                background: #ffffff !important;
+                font-family: 'JetBrains Mono', 'Courier New', monospace !important;
+                font-size: 12px;
+                line-height: 1.3;
+            }
+            .print-58mm #print-area {
+                max-width: 58mm !important;
+                font-size: 11px;
+                padding: 2mm;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.2s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <div id="print-area" class="hidden"></div>
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <div id="modal-container" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+        <div id="modal-content" class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 fade-in"></div>
+    </div>
+
+    <div id="app-ui" class="flex-1 flex flex-col max-w-6xl w-full mx-auto bg-white sm:my-4 sm:rounded-2xl sm:shadow-lg overflow-hidden">
+        
+        <header class="bg-orange-600 text-white px-4 py-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 shadow-md">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/20 p-2.5 rounded-xl">
+                    <i class="fa-solid fa-utensils text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-extrabold tracking-tight leading-none">RAGAFOOD</h1>
+                    <p id="sync-status-bar" class="text-xs text-orange-100 mt-1 flex items-center gap-1.5">
+                        <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-yellow-300 animate-pulse"></span>
+                        <span id="sync-status-text">Conectando à nuvem...</span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="togglePaperWidth()" id="btn-paper-width" class="bg-orange-700 hover:bg-orange-800 text-xs font-semibold px-3 py-2 rounded-lg transition flex items-center gap-1.5" title="Alternar largura do papel da impressora térmica">
+                    <i class="fa-solid fa-receipt"></i>
+                    <span id="paper-width-label">80mm</span>
+                </button>
+                <button onclick="testSound()" class="bg-orange-700 hover:bg-orange-800 text-xs font-semibold px-3 py-2 rounded-lg transition flex items-center gap-1.5" title="Testar som de confirmação">
+                    <i class="fa-solid fa-volume-high"></i>
+                    <span class="hidden sm:inline">Som</span>
+                </button>
+            </div>
+        </header>
+
+        <nav class="grid grid-cols-4 bg-gray-100 border-b border-gray-200 p-1.5 gap-1.5">
+            <button onclick="switchTab('novo-pedido')" id="tab-novo-pedido" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl font-bold text-xs sm:text-sm transition bg-white text-orange-600 shadow-sm">
+                <i class="fa-solid fa-plus-circle text-base sm:text-lg"></i>
+                <span>Novo Pedido</span>
+            </button>
+            <button onclick="switchTab('fila-impressao')" id="tab-fila-impressao" class="tab-btn relative flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl font-bold text-xs sm:text-sm transition text-gray-600 hover:bg-gray-200">
+                <i class="fa-solid fa-print text-base sm:text-lg"></i>
+                <span>Impressão</span>
+                <span id="badge-pendentes" class="hidden absolute top-1 right-2 sm:static bg-red-600 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">0</span>
+            </button>
+            <button onclick="switchTab('cardapio')" id="tab-cardapio" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl font-bold text-xs sm:text-sm transition text-gray-600 hover:bg-gray-200">
+                <i class="fa-solid fa-book-open text-base sm:text-lg"></i>
+                <span>Cardápio</span>
+            </button>
+            <button onclick="switchTab('historico')" id="tab-historico" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl font-bold text-xs sm:text-sm transition text-gray-600 hover:bg-gray-200">
+                <i class="fa-solid fa-clock-rotate-left text-base sm:text-lg"></i>
+                <span>Histórico</span>
+            </button>
+        </nav>
+
+        <main class="flex-1 p-4 sm:p-6 overflow-y-auto">
+
+            <section id="view-novo-pedido" class="tab-view space-y-6 fade-in">
+                <div class="bg-orange-50/70 border border-orange-200 p-4 rounded-2xl">
+                    <label for="cliente-nome" class="block text-sm font-extrabold text-gray-800 uppercase tracking-wide mb-2">
+                        <i class="fa-solid fa-user text-orange-600 mr-1"></i> Nome do Cliente *
+                    </label>
+                    <input type="text" id="cliente-nome" placeholder="Ex: João Silva / Mesa 4" 
+                        class="w-full text-lg font-bold px-4 py-3.5 rounded-xl border-2 border-orange-300 focus:border-orange-600 focus:outline-none bg-white shadow-sm">
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-base font-extrabold text-gray-800 uppercase tracking-wide flex items-center gap-2">
+                            <span class="bg-orange-600 text-white w-6 h-6 rounded-full inline-flex items-center justify-center text-xs">1</span>
+                            Prato do Dia
+                        </h2>
+                        <span class="text-xs text-gray-500 font-medium">Toque para adicionar</span>
+                    </div>
+                    <div id="order-pratos-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+                    <div class="mt-3 bg-orange-50/60 border border-orange-200 rounded-2xl p-4 space-y-3">
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-extrabold text-orange-950 uppercase tracking-wide">
+                                    <i class="fa-solid fa-bowl-rice text-orange-600 mr-1"></i> Escolha do Arroz
+                                </span>
+                                <span class="text-[11px] text-gray-500">Toque para marcar ou desmarcar</span>
+                            </div>
+                            <div id="rice-options-container" class="grid grid-cols-2 gap-2.5"></div>
+                        </div>
+
+                        <div>
+                            <label for="prato-obs" class="block text-xs font-extrabold text-orange-950 uppercase tracking-wide mb-1.5">
+                                <i class="fa-solid fa-ban text-red-600 mr-1"></i> Retirar algo / Observação do Prato
+                            </label>
+                            <input type="text" id="prato-obs" placeholder="Ex: Sem cebola, sem feijão, sem salada..." 
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-orange-300 focus:border-orange-600 focus:outline-none bg-white text-sm font-medium">
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <h2 class="text-base font-extrabold text-gray-800 uppercase tracking-wide flex items-center gap-2 mb-3">
+                        <span class="bg-blue-600 text-white w-6 h-6 rounded-full inline-flex items-center justify-center text-xs">2</span>
+                        Bebidas
+                    </h2>
+                    <div id="order-bebidas-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                </div>
+
+                <div>
+                    <h2 class="text-base font-extrabold text-gray-800 uppercase tracking-wide flex items-center gap-2 mb-3">
+                        <span class="bg-pink-600 text-white w-6 h-6 rounded-full inline-flex items-center justify-center text-xs">3</span>
+                        Sobremesas
+                    </h2>
+                    <div id="order-sobremesas-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                </div>
+
+                <div id="cart-summary-box" class="bg-gray-50 border-2 border-gray-200 rounded-2xl p-4 space-y-4">
+                    <div class="flex items-center justify-between border-b border-gray-200 pb-2">
+                        <h3 class="font-extrabold text-gray-800"><i class="fa-solid fa-cart-shopping text-orange-600 mr-1.5"></i> Itens Selecionados</h3>
+                        <button onclick="clearCart()" class="text-xs text-red-600 font-bold hover:underline">Limpar tudo</button>
+                    </div>
+                    
+                    <div id="cart-items-container" class="space-y-2 text-sm">
+                        <p class="text-gray-400 italic text-center py-2">Nenhum item selecionado ainda.</p>
+                    </div>
+
+                    <div>
+                        <label for="pedido-obs" class="block text-xs font-bold text-gray-700 uppercase mb-1">Observações Gerais (Ex: Talheres, troco, entrega...)</label>
+                        <input type="text" id="pedido-obs" placeholder="Digite aqui alguma observação geral..." 
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:border-orange-500 focus:outline-none bg-white text-sm">
+                    </div>
+                </div>
+
+                <div class="bg-gray-50 border-2 border-gray-200 rounded-2xl p-4 space-y-4">
+                    <h2 class="text-base font-extrabold text-gray-800 uppercase tracking-wide flex items-center gap-2">
+                        <span class="bg-emerald-600 text-white w-6 h-6 rounded-full inline-flex items-center justify-center text-xs">4</span>
+                        Pagamento
+                    </h2>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <button type="button" onclick="setPaymentStatus('PAGO')" id="btn-status-pago" 
+                            class="py-4 px-3 rounded-xl border-2 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-1 transition border-gray-300 bg-white text-gray-600">
+                            <i class="fa-solid fa-circle-check text-xl"></i>
+                            <span>JÁ ESTÁ PAGO</span>
+                        </button>
+                        <button type="button" onclick="setPaymentStatus('NAO_PAGO')" id="btn-status-nao-pago" 
+                            class="py-4 px-3 rounded-xl border-2 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-1 transition border-red-600 bg-red-50 text-red-700 shadow-sm">
+                            <i class="fa-solid fa-clock text-xl"></i>
+                            <span>NÃO PAGO (A COBRAR)</span>
+                        </button>
+                    </div>
+
+                    <div id="payment-method-box" class="hidden pt-2">
+                        <label class="block text-xs font-bold text-gray-700 uppercase mb-2">Forma de Pagamento:</label>
+                        <div class="grid grid-cols-4 gap-2">
+                            <button type="button" onclick="setPaymentMethod('PIX')" class="pay-method-btn py-2.5 rounded-lg border-2 border-emerald-600 bg-emerald-600 text-white font-bold text-xs">PIX</button>
+                            <button type="button" onclick="setPaymentMethod('Dinheiro')" class="pay-method-btn py-2.5 rounded-lg border-2 border-gray-300 bg-white text-gray-700 font-bold text-xs">Dinheiro</button>
+                            <button type="button" onclick="setPaymentMethod('Cartão')" class="pay-method-btn py-2.5 rounded-lg border-2 border-gray-300 bg-white text-gray-700 font-bold text-xs">Cartão</button>
+                            <button type="button" onclick="setPaymentMethod('Outro')" class="pay-method-btn py-2.5 rounded-lg border-2 border-gray-300 bg-white text-gray-700 font-bold text-xs">Outro</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sticky bottom-0 bg-white border-t-2 border-gray-200 pt-4 pb-2 flex flex-col sm:flex-row items-center justify-between gap-4 z-10">
+                    <div class="flex items-center justify-between w-full sm:w-auto gap-4">
+                        <span class="text-sm font-bold text-gray-500 uppercase">Total do Pedido:</span>
+                        <span id="order-total-display" class="text-3xl font-black text-gray-900">R$ 0,00</span>
+                    </div>
+                    <button onclick="submitOrder()" id="btn-submit-order" 
+                        class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-lg px-8 py-4 rounded-2xl shadow-lg shadow-emerald-600/30 transition flex items-center justify-center gap-2.5">
+                        <i class="fa-solid fa-print"></i>
+                        <span>CONFIRMAR E ENVIAR</span>
+                    </button>
+                </div>
+            </section>
+
+            <section id="view-fila-impressao" class="tab-view hidden space-y-6 fade-in">
+                <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-blue-950 flex items-center gap-2">
+                            <i class="fa-solid fa-print text-blue-600"></i> Central de Impressão Térmica (PC)
+                        </h2>
+                        <p class="text-xs sm:text-sm text-blue-800 mt-0.5">
+                            Mantenha esta tela aberta no PC da impressora para receber pedidos do celular automaticamente.
+                        </p>
+                    </div>
+                    
+                    <label class="flex items-center gap-3 bg-white px-4 py-2.5 rounded-xl border border-blue-200 cursor-pointer shadow-sm select-none">
+                        <input type="checkbox" id="auto-print-toggle" onchange="saveSettings()" class="w-5 h-5 accent-blue-600 rounded cursor-pointer">
+                        <div>
+                            <span class="block text-sm font-extrabold text-gray-900">Impressão Automática</span>
+                            <span class="block text-[11px] text-gray-500">Dispara ao chegar pedido novo</span>
+                        </div>
+                    </label>
+                </div>
+
+                <div>
+                    <h3 class="text-sm font-extrabold text-gray-700 uppercase tracking-wider mb-3">Aguardando Impressão (<span id="pending-count-title">0</span>)</h3>
+                    <div id="pending-orders-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+
+                <div class="pt-4 border-t border-gray-200">
+                    <h3 class="text-sm font-extrabold text-gray-500 uppercase tracking-wider mb-3">Últimos Pedidos Impressos Hoje</h3>
+                    <div id="recent-printed-list" class="space-y-2"></div>
+                </div>
+            </section>
+
+            <section id="view-cardapio" class="tab-view hidden space-y-6 fade-in">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-200 pb-4">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-gray-900">Cardápio do Dia</h2>
+                        <p class="text-sm text-gray-500">Atualize uma vez e o celular e o PC sincronizam na hora.</p>
+                    </div>
+                    <button onclick="openMenuModal()" class="bg-orange-600 hover:bg-orange-700 text-white font-bold px-5 py-3 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Adicionar Item</span>
+                    </button>
+                </div>
+
+                <div class="space-y-6">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-orange-600 uppercase tracking-wider mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-bowl-food"></i> Pratos Principais / Marmitas
+                        </h3>
+                        <div id="menu-manage-pratos" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-sm font-extrabold text-blue-600 uppercase tracking-wider mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-bottle-water"></i> Bebidas
+                        </h3>
+                        <div id="menu-manage-bebidas" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-sm font-extrabold text-pink-600 uppercase tracking-wider mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-ice-cream"></i> Sobremesas
+                        </h3>
+                        <div id="menu-manage-sobremesas" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="view-historico" class="tab-view hidden space-y-6 fade-in">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="bg-gray-900 text-white p-4 rounded-2xl">
+                        <span class="text-xs text-gray-400 uppercase font-bold">Total Geral (Filtro)</span>
+                        <p id="stat-total-geral" class="text-2xl font-black mt-1">R$ 0,00</p>
+                        <span id="stat-qtd-pedidos" class="text-xs text-gray-400">0 pedidos</span>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl">
+                        <span class="text-xs text-emerald-800 uppercase font-bold">Total Recebido (Pago)</span>
+                        <p id="stat-total-pago" class="text-2xl font-black text-emerald-700 mt-1">R$ 0,00</p>
+                    </div>
+                    <div class="bg-red-50 border border-red-200 p-4 rounded-2xl">
+                        <span class="text-xs text-red-800 uppercase font-bold">A Receber (Não Pago)</span>
+                        <p id="stat-total-pendente" class="text-2xl font-black text-red-700 mt-1">R$ 0,00</p>
+                    </div>
+                </div>
+
+                <div class="bg-gray-50 p-4 rounded-2xl border border-gray-200">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Data</label>
+                            <input type="date" id="filter-date" onchange="renderHistory()" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Buscar Cliente</label>
+                            <input type="text" id="filter-search" oninput="renderHistory()" placeholder="Nome do cliente..." class="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Status Pagamento</label>
+                            <select id="filter-status" onchange="renderHistory()" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold">
+                                <option value="TODOS">Todos os Pedidos</option>
+                                <option value="PAGO">Somente Pagos</option>
+                                <option value="NAO_PAGO">Somente Não Pagos</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="history-list" class="space-y-3"></div>
+            </section>
+
+        </main>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // CONFIGURAÇÃO DO FIREBASE
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyDSjV0-IOoCQgfjdeQi4nWTZEZdUY8xttU",
+            authDomain: "ragafood-db.firebaseapp.com",
+            projectId: "ragafood-db",
+            storageBucket: "ragafood-db.firebasestorage.app",
+            messagingSenderId: "476401287322",
+            appId: "1:476401287322:web:74576afdfcfb9941d21f23"
+        };
+
+        const RICE_OPTIONS = ["Arroz Branco", "Arroz Integral"];
+        const LOCAL_SETTINGS_KEY = 'ragafood_cloud_settings_v1';
+
+        let db, auth;
+        let menuItems = [];
+        let allOrders = [];
+        let cart = {};
+        let selectedRice = '';
+        let paymentStatus = 'NAO_PAGO';
+        let paymentMethod = 'PIX';
+        let paperWidth = '80mm';
+        let autoPrint = false;
+        let isInitialOrdersSnapshot = true;
+
+        const todayStr = new Date().toLocaleDateString('en-CA');
+        document.getElementById('filter-date').value = todayStr;
+
+        function loadLocalSettings() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(LOCAL_SETTINGS_KEY) || '{}');
+                if (saved.paperWidth) {
+                    paperWidth = saved.paperWidth;
+                    document.getElementById('paper-width-label').textContent = paperWidth;
+                    if (paperWidth === '58mm') document.body.classList.add('print-58mm');
+                }
+                if (typeof saved.autoPrint === 'boolean') {
+                    autoPrint = saved.autoPrint;
+                    document.getElementById('auto-print-toggle').checked = autoPrint;
+                }
+            } catch (e) {}
+        }
+
+        window.saveSettings = function() {
+            autoPrint = document.getElementById('auto-print-toggle').checked;
+            localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify({ paperWidth, autoPrint }));
+        };
+
+        async function initCloudApp() {
+            loadLocalSettings();
+            renderRiceButtons();
+
+            if (!firebaseConfig.apiKey || firebaseConfig.apiKey === "SUA_API_KEY") {
+                setSyncStatus(false, "Configure o firebaseConfig no código");
+                showToast("Cole os dados do seu projeto Firebase em firebaseConfig.", "error");
+                return;
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        setSyncStatus(true, "Online (Sincronizado)");
+                        listenMenu();
+                        listenOrders();
+                    }
+                });
+
+                await signInAnonymously(auth);
+            } catch (err) {
+                setSyncStatus(false, "Erro de conexão na nuvem");
+                showToast("Falha ao conectar ao Firebase.", "error");
+            }
+        }
+
+        function setSyncStatus(online, text) {
+            const dot = document.getElementById('sync-dot');
+            const label = document.getElementById('sync-status-text');
+            label.textContent = text;
+            dot.className = online
+                ? "w-2.5 h-2.5 rounded-full bg-emerald-400"
+                : "w-2.5 h-2.5 rounded-full bg-red-400";
+        }
+
+        function listenMenu() {
+            onSnapshot(collection(db, 'ragafood_menu'), async (snapshot) => {
+                if (snapshot.empty) {
+                    const defaults = [
+                        { id: 'm1', name: "PF Executivo - Bife Acebolado", price: 22.00, category: "prato", active: true, desc: "Feijão, bife acebolado, fritas e salada" },
+                        { id: 'm2', name: "PF Frango Grelhado", price: 20.00, category: "prato", active: true, desc: "Feijão, filé de frango grelhado e legumes" },
+                        { id: 'm3', name: "Coca-Cola Lata 350ml", price: 6.00, category: "bebida", active: true, desc: "Gelada" },
+                        { id: 'm4', name: "Pudim de Leite Condensado", price: 7.00, category: "sobremesa", active: true, desc: "Fatia individual" }
+                    ];
+                    for (const item of defaults) {
+                        await setDoc(doc(db, 'ragafood_menu', item.id), item);
+                    }
+                    return;
+                }
+                menuItems = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                menuItems.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+                renderOrderMenu();
+                renderManageMenu();
+                renderCart();
+            });
+        }
+
+        function listenOrders() {
+            onSnapshot(collection(db, 'ragafood_orders'), (snapshot) => {
+                if (!isInitialOrdersSnapshot) {
+                    snapshot.docChanges().forEach((change) => {
+                        if (change.type === 'added') {
+                            const order = { id: change.doc.id, ...change.doc.data() };
+                            playNotificationSound();
+                            showToast(`Novo pedido #${order.orderNumber} de ${order.customerName}!`, "info");
+                            if (autoPrint && !order.printed) {
+                                setTimeout(() => printThermalReceipt(order.id, true), 300);
+                            }
+                        }
+                    });
+                }
+                isInitialOrdersSnapshot = false;
+
+                allOrders = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                allOrders.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                renderPrintQueue();
+                renderHistory();
+            });
+        }
+
+        window.testSound = async function() {
+            await playNotificationSound();
+            showToast("Alerta sonoro ativado!", "info");
+        };
+
+        async function playNotificationSound() {
+            try {
+                await Tone.start();
+                const synth = new Tone.Synth().toDestination();
+                const now = Tone.now();
+                synth.triggerAttackRelease("C5", "8n", now);
+                synth.triggerAttackRelease("E5", "8n", now + 0.15);
+                synth.triggerAttackRelease("G5", "4n", now + 0.3);
+            } catch (e) {}
+        }
+
+        function renderRiceButtons() {
+            const container = document.getElementById('rice-options-container');
+            container.innerHTML = RICE_OPTIONS.map(option => {
+                const isSelected = selectedRice === option;
+                return `
+                    <button type="button" onclick="toggleRiceOption('${option}')"
+                        class="py-3 px-3 rounded-xl border-2 font-extrabold text-sm flex items-center justify-center gap-2 transition active:scale-95 ${
+                            isSelected
+                                ? 'border-orange-600 bg-orange-600 text-white shadow-sm'
+                                : 'border-orange-300 bg-white text-gray-800 hover:border-orange-500'
+                        }">
+                        <i class="fa-solid ${isSelected ? 'fa-circle-check' : 'fa-circle'} text-base"></i>
+                        <span>${option}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        window.toggleRiceOption = function(option) {
+            selectedRice = selectedRice === option ? '' : option;
+            renderRiceButtons();
+        };
+
+        function renderOrderMenu() {
+            const pratosEl = document.getElementById('order-pratos-list');
+            const bebidasEl = document.getElementById('order-bebidas-list');
+            const sobremesasEl = document.getElementById('order-sobremesas-list');
+            const activeItems = menuItems.filter(i => i.active !== false);
+
+            const renderGroup = (items, container, accentColor) => {
+                if (items.length === 0) {
+                    container.innerHTML = `<p class="text-sm text-gray-400 col-span-full py-2">Nenhum item disponível nesta categoria.</p>`;
+                    return;
+                }
+                container.innerHTML = items.map(item => {
+                    const qty = cart[item.id] || 0;
+                    const selectedClass = qty > 0 ? `border-${accentColor}-500 bg-${accentColor}-50/50 ring-2 ring-${accentColor}-500/20` : 'border-gray-200 bg-white hover:border-gray-300';
+                    return `
+                        <div class="flex items-center justify-between p-3.5 rounded-2xl border-2 transition ${selectedClass}">
+                            <div class="pr-2 flex-1 cursor-pointer" onclick="updateCart('${item.id}', 1)">
+                                <h4 class="font-bold text-gray-900 text-sm sm:text-base leading-snug">${item.name}</h4>
+                                ${item.desc ? `<p class="text-xs text-gray-500 line-clamp-1 mt-0.5">${item.desc}</p>` : ''}
+                                <span class="inline-block mt-1 font-extrabold text-sm text-${accentColor}-700">${formatCurrency(item.price)}</span>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                ${qty > 0 ? `
+                                    <button type="button" onclick="updateCart('${item.id}', -1)" class="w-10 h-10 rounded-xl bg-red-100 text-red-700 hover:bg-red-200 font-black text-lg flex items-center justify-center active:scale-95 transition">
+                                        <i class="fa-solid fa-minus text-xs"></i>
+                                    </button>
+                                    <span class="w-6 text-center font-black text-base text-gray-900">${qty}</span>
+                                ` : ''}
+                                <button type="button" onclick="updateCart('${item.id}', 1)" class="w-10 h-10 rounded-xl bg-${accentColor}-600 text-white hover:bg-${accentColor}-700 font-black text-lg flex items-center justify-center shadow-sm active:scale-95 transition">
+                                    <i class="fa-solid fa-plus text-xs"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            };
+
+            renderGroup(activeItems.filter(i => i.category === 'prato'), pratosEl, 'orange');
+            renderGroup(activeItems.filter(i => i.category === 'bebida'), bebidasEl, 'blue');
+            renderGroup(activeItems.filter(i => i.category === 'sobremesa'), sobremesasEl, 'pink');
+        }
+
+        window.updateCart = function(itemId, delta) {
+            const current = cart[itemId] || 0;
+            const next = current + delta;
+            if (next <= 0) delete cart[itemId];
+            else cart[itemId] = next;
+            renderOrderMenu();
+            renderCart();
+        };
+
+        window.clearCart = function() {
+            cart = {};
+            selectedRice = '';
+            renderRiceButtons();
+            document.getElementById('cliente-nome').value = '';
+            document.getElementById('prato-obs').value = '';
+            document.getElementById('pedido-obs').value = '';
+            setPaymentStatus('NAO_PAGO');
+            renderOrderMenu();
+            renderCart();
+        };
+
+        function renderCart() {
+            const container = document.getElementById('cart-items-container');
+            const totalDisplay = document.getElementById('order-total-display');
+            const entries = Object.entries(cart);
+
+            if (entries.length === 0) {
+                container.innerHTML = `<p class="text-gray-400 italic text-center py-2">Nenhum item selecionado ainda.</p>`;
+                totalDisplay.textContent = formatCurrency(0);
+                return;
+            }
+
+            let total = 0;
+            container.innerHTML = entries.map(([id, qty]) => {
+                const item = menuItems.find(i => i.id === id);
+                if (!item) return '';
+                const subtotal = item.price * qty;
+                total += subtotal;
+                return `
+                    <div class="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-gray-200">
+                        <div class="flex items-center gap-2">
+                            <span class="bg-gray-800 text-white text-xs font-extrabold px-2 py-0.5 rounded-md">${qty}x</span>
+                            <span class="font-bold text-gray-800">${item.name}</span>
+                        </div>
+                        <span class="font-extrabold text-gray-900">${formatCurrency(subtotal)}</span>
+                    </div>
+                `;
+            }).join('');
+
+            totalDisplay.textContent = formatCurrency(total);
+        }
+
+        window.setPaymentStatus = function(status) {
+            paymentStatus = status;
+            const btnPago = document.getElementById('btn-status-pago');
+            const btnNaoPago = document.getElementById('btn-status-nao-pago');
+            const methodBox = document.getElementById('payment-method-box');
+
+            if (status === 'PAGO') {
+                btnPago.className = "py-4 px-3 rounded-xl border-2 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-1 transition border-emerald-600 bg-emerald-50 text-emerald-700 shadow-sm";
+                btnNaoPago.className = "py-4 px-3 rounded-xl border-2 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-1 transition border-gray-300 bg-white text-gray-500";
+                methodBox.classList.remove('hidden');
+            } else {
+                btnNaoPago.className = "py-4 px-3 rounded-xl border-2 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-1 transition border-red-600 bg-red-50 text-red-700 shadow-sm";
+                btnPago.className = "py-4 px-3 rounded-xl border-2 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-1 transition border-gray-300 bg-white text-gray-500";
+                methodBox.classList.add('hidden');
+            }
+        };
+
+        window.setPaymentMethod = function(method) {
+            paymentMethod = method;
+            document.querySelectorAll('.pay-method-btn').forEach(btn => {
+                btn.className = btn.textContent === method
+                    ? "pay-method-btn py-2.5 rounded-lg border-2 border-emerald-600 bg-emerald-600 text-white font-bold text-xs"
+                    : "pay-method-btn py-2.5 rounded-lg border-2 border-gray-300 bg-white text-gray-700 font-bold text-xs";
+            });
+        };
+
+        window.submitOrder = async function() {
+            if (!db) {
+                showToast("Banco de dados não conectado.", "error");
+                return;
+            }
+            const customerName = document.getElementById('cliente-nome').value.trim();
+            if (!customerName) {
+                showToast("Digite o NOME DO CLIENTE.", "error");
+                document.getElementById('cliente-nome').focus();
+                return;
+            }
+
+            const entries = Object.entries(cart);
+            if (entries.length === 0) {
+                showToast("Selecione pelo menos 1 item.", "error");
+                return;
+            }
+
+            let total = 0;
+            const itemsList = entries.map(([id, qty]) => {
+                const item = menuItems.find(i => i.id === id);
+                const subtotal = item.price * qty;
+                total += subtotal;
+                return {
+                    id: item.id,
+                    name: item.name,
+                    category: item.category,
+                    price: item.price,
+                    qty: qty,
+                    subtotal: subtotal
+                };
+            });
+
+            const todayOrders = allOrders.filter(o => o.dateStr === todayStr);
+            const orderNumber = 100 + todayOrders.length + 1;
+            const orderId = 'ord_' + Date.now();
+
+            const newOrder = {
+                id: orderId,
+                orderNumber,
+                customerName,
+                items: itemsList,
+                riceType: selectedRice,
+                dishObservations: document.getElementById('prato-obs').value.trim(),
+                observations: document.getElementById('pedido-obs').value.trim(),
+                total,
+                paymentStatus,
+                paymentMethod: paymentStatus === 'PAGO' ? paymentMethod : null,
+                printed: false,
+                createdAt: Date.now(),
+                dateStr: todayStr,
+                timeStr: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+            };
+
+            await setDoc(doc(db, 'ragafood_orders', orderId), newOrder);
+            showToast(`Pedido #${orderNumber} enviado!`, "success");
+            clearCart();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        function renderPrintQueue() {
+            const pendingOrders = allOrders.filter(o => !o.printed);
+            const recentPrinted = allOrders.filter(o => o.printed && o.dateStr === todayStr).slice(0, 8);
+
+            const badge = document.getElementById('badge-pendentes');
+            document.getElementById('pending-count-title').textContent = pendingOrders.length;
+            if (pendingOrders.length > 0) {
+                badge.textContent = pendingOrders.length;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            const pendingContainer = document.getElementById('pending-orders-list');
+            pendingContainer.innerHTML = pendingOrders.length === 0
+                ? `<div class="col-span-full bg-gray-50 border-2 border-dashed border-gray-200 rounded-2xl p-8 text-center text-gray-400">
+                        <i class="fa-solid fa-check-circle text-3xl text-emerald-400 mb-2"></i>
+                        <p class="font-bold text-gray-600">Nenhum pedido aguardando impressão!</p>
+                   </div>`
+                : pendingOrders.map(order => createOrderCardHTML(order, true)).join('');
+
+            const recentContainer = document.getElementById('recent-printed-list');
+            recentContainer.innerHTML = recentPrinted.length === 0
+                ? `<p class="text-xs text-gray-400 italic">Nenhum pedido impresso hoje ainda.</p>`
+                : recentPrinted.map(order => `
+                    <div class="flex items-center justify-between bg-gray-50 px-4 py-3 rounded-xl border border-gray-200">
+                        <div>
+                            <span class="font-black text-gray-800">#${order.orderNumber} - ${order.customerName}</span>
+                            <span class="text-xs text-gray-500 ml-2">${order.timeStr} • ${formatCurrency(order.total)}</span>
+                        </div>
+                        <button onclick="printThermalReceipt('${order.id}', false)" class="bg-white hover:bg-gray-100 border border-gray-300 text-gray-800 font-bold text-xs px-3 py-2 rounded-lg flex items-center gap-1.5">
+                            <i class="fa-solid fa-print"></i> Reimprimir
+                        </button>
+                    </div>
+                `).join('');
+        }
+
+        function createOrderCardHTML(order, isQueue) {
+            const isPaid = order.paymentStatus === 'PAGO';
+            return `
+                <div class="bg-white border-2 ${isQueue ? 'border-orange-400 shadow-md' : 'border-gray-200'} rounded-2xl p-4 flex flex-col justify-between gap-4">
+                    <div>
+                        <div class="flex items-start justify-between gap-2 border-b border-gray-100 pb-2.5">
+                            <div>
+                                <span class="text-xs font-extrabold text-orange-600 uppercase">Pedido #${order.orderNumber} • ${order.timeStr}</span>
+                                <h4 class="text-lg font-black text-gray-900 leading-tight mt-0.5">${order.customerName}</h4>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-lg text-xs font-black uppercase ${isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}">
+                                ${isPaid ? `PAGO (${order.paymentMethod || ''})` : 'NÃO PAGO'}
+                            </span>
+                        </div>
+
+                        <ul class="mt-3 space-y-1 text-sm">
+                            ${order.items.map(i => `
+                                <li class="flex justify-between">
+                                    <span><strong class="font-extrabold">${i.qty}x</strong> ${i.name}</span>
+                                    <span class="text-gray-600 font-semibold">${formatCurrency(i.subtotal)}</span>
+                                </li>
+                            `).join('')}
+                        </ul>
+
+                        ${order.riceType ? `<div class="mt-2.5 bg-amber-50 border border-amber-300 text-amber-950 text-xs p-2 rounded-lg font-bold"><strong>ARROZ:</strong> ${order.riceType}</div>` : ''}
+                        ${order.dishObservations ? `<div class="mt-2 bg-orange-50 border border-orange-200 text-orange-950 text-xs p-2 rounded-lg font-semibold"><strong>OBS PRATO:</strong> ${order.dishObservations}</div>` : ''}
+                        ${order.observations ? `<div class="mt-2 bg-yellow-50 border border-yellow-200 text-yellow-900 text-xs p-2 rounded-lg font-semibold"><strong>OBS GERAL:</strong> ${order.observations}</div>` : ''}
+                    </div>
+
+                    <div class="pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                        <span class="text-lg font-black text-gray-900">${formatCurrency(order.total)}</span>
+                        <div class="flex items-center gap-2">
+                            ${!isPaid ? `<button onclick="markOrderAsPaid('${order.id}')" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold text-xs px-3 py-2.5 rounded-xl transition"><i class="fa-solid fa-check"></i> Receber</button>` : ''}
+                            <button onclick="printThermalReceipt('${order.id}', true)" class="bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm px-4 py-2.5 rounded-xl shadow-sm transition flex items-center gap-2">
+                                <i class="fa-solid fa-print"></i>
+                                <span>${isQueue ? 'IMPRIMIR AGORA' : 'Reimprimir'}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        window.printThermalReceipt = async function(orderId, markAsPrinted = true) {
+            const order = allOrders.find(o => o.id === orderId);
+            if (!order) return;
+
+            const isPaid = order.paymentStatus === 'PAGO';
+            const printArea = document.getElementById('print-area');
+
+            const categoryOrder = { prato: 1, bebida: 2, sobremesa: 3 };
+            const sortedItems = [...order.items].sort((a, b) => (categoryOrder[a.category] || 9) - (categoryOrder[b.category] || 9));
+            const hasDish = sortedItems.some(i => i.category === 'prato');
+            const lastDishIndex = sortedItems.reduce((lastIdx, item, idx) => item.category === 'prato' ? idx : lastIdx, -1);
+
+            const dishNotesHTML = (order.riceType || order.dishObservations) ? `
+                <div style="padding-left: 10px; margin-top: 3px; margin-bottom: 4px; border-left: 2px solid #000; font-size: 11px; font-weight: 800;">
+                    ${order.riceType ? `<div>- ARROZ: ${order.riceType.toUpperCase()}</div>` : ''}
+                    ${order.dishObservations ? `<div>- OBS: ${order.dishObservations.toUpperCase()}</div>` : ''}
+                </div>
+            ` : '';
+
+            printArea.innerHTML = `
+                <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
+                    <div style="font-size: 16px; font-weight: 800;">RAGAFOOD</div>
+                    <div style="font-size: 11px;">PEDIDO DE ALMOÇO</div>
+                    <div style="font-size: 11px; margin-top: 2px;">${formatDateBR(order.dateStr)} às ${order.timeStr}</div>
+                </div>
+                <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
+                    <div style="font-size: 12px; font-weight: 700;">PEDIDO: #${order.orderNumber}</div>
+                    <div style="font-size: 15px; font-weight: 800; margin-top: 2px; text-transform: uppercase;">CLIENTE: ${order.customerName}</div>
+                </div>
+                <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
+                    <div style="font-weight: 800; font-size: 11px; margin-bottom: 4px;">QTD  ITEM                      VALOR</div>
+                    ${sortedItems.map((item, idx) => `
+                        <div style="margin-bottom: 4px;">
+                            <div style="display: flex; justify-content: space-between; font-weight: 700;">
+                                <span>${item.qty}x ${item.name}</span>
+                                <span>${item.subtotal.toFixed(2).replace('.', ',')}</span>
+                            </div>
+                            ${idx === lastDishIndex ? dishNotesHTML : ''}
+                        </div>
+                    `).join('')}
+                    ${!hasDish ? dishNotesHTML : ''}
+                </div>
+                ${order.observations ? `<div style="border: 1px solid #000; padding: 4px; margin-bottom: 6px; font-weight: 700; font-size: 12px;">OBS GERAL: ${order.observations.toUpperCase()}</div>` : ''}
+                <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: 800; margin-bottom: 8px;">
+                    <span>TOTAL:</span>
+                    <span>R$ ${order.total.toFixed(2).replace('.', ',')}</span>
+                </div>
+                <div style="border: 2px solid #000; text-align: center; padding: 6px; margin-bottom: 8px;">
+                    <div style="font-size: 15px; font-weight: 800;">${isPaid ? '*** PEDIDO PAGO ***' : '*** NAO PAGO (A COBRAR) ***'}</div>
+                    ${isPaid && order.paymentMethod ? `<div style="font-size: 11px; font-weight: 700;">FORMA: ${order.paymentMethod.toUpperCase()}</div>` : ''}
+                </div>
+            `;
+
+            window.print();
+
+            if (markAsPrinted && !order.printed && db) {
+                await updateDoc(doc(db, 'ragafood_orders', orderId), { printed: true });
+            }
+        };
+
+        window.togglePaperWidth = function() {
+            paperWidth = paperWidth === '80mm' ? '58mm' : '80mm';
+            document.getElementById('paper-width-label').textContent = paperWidth;
+            document.body.classList.toggle('print-58mm', paperWidth === '58mm');
+            saveSettings();
+        };
+
+        function renderManageMenu() {
+            const renderCat = (cat, elId) => {
+                const container = document.getElementById(elId);
+                const items = menuItems.filter(i => i.category === cat);
+                container.innerHTML = items.length === 0
+                    ? `<p class="text-xs text-gray-400 italic">Nenhum item cadastrado.</p>`
+                    : items.map(item => `
+                        <div class="flex items-center justify-between p-3.5 rounded-xl border ${item.active !== false ? 'bg-white border-gray-200' : 'bg-gray-100 border-gray-200 opacity-60'}">
+                            <div class="pr-2">
+                                <span class="font-bold text-gray-900 text-sm">${item.name}</span>
+                                <span class="block text-xs font-extrabold text-orange-600">${formatCurrency(item.price)}</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="toggleMenuItemActive('${item.id}')" class="p-2 rounded-lg text-xs font-bold ${item.active !== false ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-200 text-gray-600'}">
+                                    <i class="fa-solid ${item.active !== false ? 'fa-eye' : 'fa-eye-slash'}"></i>
+                                </button>
+                                <button onclick="openMenuModal('${item.id}')" class="p-2 rounded-lg bg-blue-50 text-blue-700"><i class="fa-solid fa-pen"></i></button>
+                                <button onclick="deleteMenuItem('${item.id}')" class="p-2 rounded-lg bg-red-50 text-red-700"><i class="fa-solid fa-trash"></i></button>
+                            </div>
+                        </div>
+                    `).join('');
+            };
+            renderCat('prato', 'menu-manage-pratos');
+            renderCat('bebida', 'menu-manage-bebidas');
+            renderCat('sobremesa', 'menu-manage-sobremesas');
+        }
+
+        window.openMenuModal = function(itemId = null) {
+            const item = itemId ? menuItems.find(i => i.id === itemId) : null;
+            document.getElementById('modal-content').innerHTML = `
+                <h3 class="text-lg font-extrabold text-gray-900 mb-4">${item ? 'Editar Item' : 'Novo Item'}</h3>
+                <form onsubmit="saveMenuItem(event, '${itemId || ''}')" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Categoria</label>
+                        <select id="m-category" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white font-semibold text-sm">
+                            <option value="prato" ${item?.category === 'prato' ? 'selected' : ''}>Prato do Dia / Marmita</option>
+                            <option value="bebida" ${item?.category === 'bebida' ? 'selected' : ''}>Bebida</option>
+                            <option value="sobremesa" ${item?.category === 'sobremesa' ? 'selected' : ''}>Sobremesa</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Nome *</label>
+                        <input type="text" id="m-name" required value="${item?.name || ''}" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Preço (R$) *</label>
+                        <input type="number" step="0.01" min="0" id="m-price" required value="${item?.price || ''}" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Descrição</label>
+                        <input type="text" id="m-desc" value="${item?.desc || ''}" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-sm">
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl font-bold text-sm text-gray-600">Cancelar</button>
+                        <button type="submit" class="px-6 py-2.5 rounded-xl font-extrabold text-sm bg-orange-600 text-white">Salvar</button>
+                    </div>
+                </form>
+            `;
+            document.getElementById('modal-container').classList.remove('hidden');
+        };
+
+        window.saveMenuItem = async function(e, itemId) {
+            e.preventDefault();
+            const existing = itemId ? menuItems.find(i => i.id === itemId) : null;
+            const id = itemId || 'item_' + Date.now();
+            await setDoc(doc(db, 'ragafood_menu', id), {
+                id,
+                category: document.getElementById('m-category').value,
+                name: document.getElementById('m-name').value.trim(),
+                price: parseFloat(document.getElementById('m-price').value),
+                desc: document.getElementById('m-desc').value.trim(),
+                active: existing ? existing.active !== false : true
+            });
+            showToast("Cardápio atualizado!", "success");
+            closeModal();
+        };
+
+        window.toggleMenuItemActive = async function(itemId) {
+            const item = menuItems.find(i => i.id === itemId);
+            if (!item) return;
+            await updateDoc(doc(db, 'ragafood_menu', itemId), { active: item.active === false ? true : false });
+        };
+
+        window.deleteMenuItem = async function(itemId) {
+            await deleteDoc(doc(db, 'ragafood_menu', itemId));
+            delete cart[itemId];
+            showToast("Item removido.", "info");
+        };
+
+        function renderHistory() {
+            const dateFilter = document.getElementById('filter-date').value;
+            const searchFilter = document.getElementById('filter-search').value.toLowerCase().trim();
+            const statusFilter = document.getElementById('filter-status').value;
+
+            const filtered = allOrders.filter(o => {
+                if (dateFilter && o.dateStr !== dateFilter) return false;
+                if (searchFilter && !(o.customerName || '').toLowerCase().includes(searchFilter)) return false;
+                if (statusFilter !== 'TODOS' && o.paymentStatus !== statusFilter) return false;
+                return true;
+            });
+
+            let totalGeral = 0, totalPago = 0, totalPendente = 0;
+            filtered.forEach(o => {
+                totalGeral += o.total || 0;
+                if (o.paymentStatus === 'PAGO') totalPago += o.total || 0;
+                else totalPendente += o.total || 0;
+            });
+
+            document.getElementById('stat-total-geral').textContent = formatCurrency(totalGeral);
+            document.getElementById('stat-qtd-pedidos').textContent = `${filtered.length} pedido(s)`;
+            document.getElementById('stat-total-pago').textContent = formatCurrency(totalPago);
+            document.getElementById('stat-total-pendente').textContent = formatCurrency(totalPendente);
+
+            const listEl = document.getElementById('history-list');
+            listEl.innerHTML = filtered.length === 0
+                ? `<div class="text-center py-10 text-gray-400">Nenhum pedido encontrado.</div>`
+                : filtered.map(order => createOrderCardHTML(order, false)).join('');
+        }
+
+        window.markOrderAsPaid = function(orderId) {
+            document.getElementById('modal-content').innerHTML = `
+                <h3 class="text-lg font-extrabold text-gray-900 mb-2">Confirmar Pagamento</h3>
+                <div class="grid grid-cols-2 gap-2 my-4">
+                    <button onclick="confirmPayOrder('${orderId}', 'PIX')" class="py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm">PIX</button>
+                    <button onclick="confirmPayOrder('${orderId}', 'Dinheiro')" class="py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm">Dinheiro</button>
+                    <button onclick="confirmPayOrder('${orderId}', 'Cartão')" class="py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm">Cartão</button>
+                    <button onclick="confirmPayOrder('${orderId}', 'Outro')" class="py-3 rounded-xl bg-gray-700 text-white font-extrabold text-sm">Outro</button>
+                </div>
+                <button onclick="closeModal()" class="w-full py-2 rounded-xl font-bold text-sm text-gray-600">Cancelar</button>
+            `;
+            document.getElementById('modal-container').classList.remove('hidden');
+        };
+
+        window.confirmPayOrder = async function(orderId, method) {
+            await updateDoc(doc(db, 'ragafood_orders', orderId), { paymentStatus: 'PAGO', paymentMethod: method });
+            showToast("Pagamento registrado!", "success");
+            closeModal();
+        };
+
+        window.switchTab = function(tabName) {
+            document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`view-${tabName}`).classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.className = "tab-btn relative flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl font-bold text-xs sm:text-sm transition text-gray-600 hover:bg-gray-200";
+            });
+            document.getElementById(`tab-${tabName}`).className = "tab-btn relative flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl font-bold text-xs sm:text-sm transition bg-white text-orange-600 shadow-sm";
+        };
+
+        window.closeModal = function() {
+            document.getElementById('modal-container').classList.add('hidden');
+        };
+
+        function showToast(message, type = "info") {
+            const container = document.getElementById('toast-container');
+            const colors = { success: "bg-emerald-600 text-white", error: "bg-red-600 text-white", info: "bg-gray-900 text-white" };
+            const toast = document.createElement('div');
+            toast.className = `${colors[type]} px-4 py-3 rounded-xl shadow-lg text-sm font-bold fade-in pointer-events-auto`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3500);
+        }
+
+        function formatCurrency(value) {
+            return (value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function formatDateBR(isoDate) {
+            if (!isoDate) return '';
+            const [y, m, d] = isoDate.split('-');
+            return `${d}/${m}/${y}`;
+        }
+
+        initCloudApp();
+    </script>
+</body>
+</html>
