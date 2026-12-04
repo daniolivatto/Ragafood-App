@@ -406,7 +406,7 @@
 
             <!-- HISTÓRICO -->
             <section id="view-historico" class="tab-view hidden space-y-6 fade-in">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div class="bg-gray-900 text-white p-4 rounded-2xl">
                         <span class="text-xs text-gray-400 uppercase font-bold">Total Geral (Filtro)</span>
                         <p id="stat-total-geral" class="text-2xl font-black mt-1">R$ 0,00</p>
@@ -416,9 +416,39 @@
                         <span class="text-xs text-emerald-800 uppercase font-bold">Total Recebido (Pago)</span>
                         <p id="stat-total-pago" class="text-2xl font-black text-emerald-700 mt-1">R$ 0,00</p>
                     </div>
+                    <div class="bg-amber-50 border border-amber-200 p-4 rounded-2xl">
+                        <span class="text-xs text-amber-900 uppercase font-bold">Na Conta (Fiado)</span>
+                        <p id="stat-total-fiado" class="text-2xl font-black text-amber-700 mt-1">R$ 0,00</p>
+                    </div>
                     <div class="bg-red-50 border border-red-200 p-4 rounded-2xl">
-                        <span class="text-xs text-red-800 uppercase font-bold">A Receber (Não Pago)</span>
+                        <span class="text-xs text-red-800 uppercase font-bold">A Receber (Balcão)</span>
                         <p id="stat-total-pendente" class="text-2xl font-black text-red-700 mt-1">R$ 0,00</p>
+                    </div>
+                </div>
+
+                <!-- CONTROLE GOOGLE SHEETS & FECHAMENTO DE FIADO -->
+                <div class="bg-amber-50/70 border border-amber-200 p-4 rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-amber-950 flex items-center gap-2">
+                            <i class="fa-solid fa-table text-amber-700"></i> Controle de Fiado (Na Conta) e Planilha
+                        </h3>
+                        <p class="text-xs text-amber-900/80 mt-0.5">
+                            Exporte o filtro atual para colar direto na aba <strong>Lancamentos</strong> do Google Sheets ou dê baixa no fechamento mensal.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="copyFilteredForSheets()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-3.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-copy"></i>
+                            <span>Copiar p/ Google Sheets</span>
+                        </button>
+                        <button type="button" onclick="exportFilteredCSV()" class="bg-white hover:bg-gray-100 border border-gray-300 text-gray-800 font-extrabold text-xs px-3.5 py-2.5 rounded-xl transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-csv text-emerald-700"></i>
+                            <span>Baixar CSV</span>
+                        </button>
+                        <button type="button" id="btn-settle-fiado" onclick="openSettleFiadoModal()" class="hidden bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs px-3.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-check-double"></i>
+                            <span id="btn-settle-fiado-label">Quitar Fiado (0)</span>
+                        </button>
                     </div>
                 </div>
 
@@ -426,14 +456,15 @@
                     <div class="flex flex-wrap items-center gap-2">
                         <button type="button" onclick="setHistoryDatePreset('today')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-xs font-extrabold text-gray-700">Hoje</button>
                         <button type="button" onclick="setHistoryDatePreset('yesterday')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-xs font-extrabold text-gray-700">Ontem</button>
+                        <button type="button" onclick="setHistoryDatePreset('month')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-xs font-extrabold text-gray-700">Mês Atual</button>
                         <button type="button" onclick="setHistoryDatePreset('all')" class="px-3 py-1.5 rounded-lg bg-orange-100 hover:bg-orange-200 border border-orange-300 text-xs font-extrabold text-orange-800">Todos os Dias</button>
                         <span id="history-period-label" class="text-xs text-gray-500 font-semibold ml-auto"></span>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                            <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Data</label>
-                            <input type="date" id="filter-date" onchange="renderHistory()" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white font-semibold">
+                            <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Data Específica</label>
+                            <input type="date" id="filter-date" onchange="onFilterDateChange()" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white font-semibold">
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Buscar Cliente</label>
@@ -443,8 +474,9 @@
                             <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Status Pagamento</label>
                             <select id="filter-status" onchange="renderHistory()" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white font-semibold">
                                 <option value="TODOS">Todos os Pedidos</option>
+                                <option value="NA_CONTA">Somente Na Conta (Fiado)</option>
+                                <option value="NAO_PAGO">Somente Não Pagos (Balcão)</option>
                                 <option value="PAGO">Somente Pagos</option>
-                                <option value="NAO_PAGO">Somente Não Pagos</option>
                             </select>
                         </div>
                     </div>
@@ -487,6 +519,7 @@
         let paperWidth = '80mm';
         let autoPrint = false;
         let isInitialOrdersSnapshot = true;
+        let historyMonthPrefix = '';
         let collapsedCategories = {
             prato: false,
             salgado: false,
@@ -972,12 +1005,23 @@
 
         function createOrderCardHTML(order, isQueue) {
             const isPaid = order.paymentStatus === 'PAGO';
+            const isNaConta = order.paymentStatus === 'NA_CONTA';
             const sortedItems = [...(order.items || [])].sort((a, b) => (CATEGORY_ORDER[a.category] || 9) - (CATEGORY_ORDER[b.category] || 9));
             const dishObsLines = splitObservationLines(order.dishObservations);
             const generalObsLines = splitObservationLines(order.observations);
 
+            let badgeClass = 'bg-red-100 text-red-800';
+            let badgeText = 'NÃO PAGO';
+            if (isPaid) {
+                badgeClass = 'bg-emerald-100 text-emerald-800';
+                badgeText = `PAGO (${escapeHTML(order.paymentMethod || '')})`;
+            } else if (isNaConta) {
+                badgeClass = 'bg-amber-100 text-amber-900 border border-amber-300';
+                badgeText = 'NA CONTA (FIADO)';
+            }
+
             return `
-                <div class="bg-white border-2 ${isQueue ? 'border-orange-400 shadow-md' : 'border-gray-200'} rounded-2xl p-4 flex flex-col justify-between gap-4">
+                <div class="bg-white border-2 ${isQueue ? 'border-orange-400 shadow-md' : (isNaConta ? 'border-amber-300' : 'border-gray-200')} rounded-2xl p-4 flex flex-col justify-between gap-4">
                     <div>
                         <div class="flex items-start justify-between gap-2 border-b border-gray-100 pb-2.5">
                             <div>
@@ -985,8 +1029,8 @@
                                 <h4 class="text-lg font-black text-gray-900 leading-tight mt-0.5">${escapeHTML(order.customerName)}</h4>
                                 ${order.isDelivery ? `<span class="inline-block mt-1 px-2 py-0.5 rounded bg-orange-100 text-orange-800 text-[11px] font-extrabold"><i class="fa-solid fa-motorcycle mr-1"></i> ENTREGA (${formatCurrency(order.deliveryFee || 0)})</span>` : ''}
                             </div>
-                            <span class="px-2.5 py-1 rounded-lg text-xs font-black uppercase ${isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}">
-                                ${isPaid ? `PAGO (${escapeHTML(order.paymentMethod || '')})` : 'NÃO PAGO'}
+                            <span class="px-2.5 py-1 rounded-lg text-xs font-black uppercase ${badgeClass}">
+                                ${badgeText}
                             </span>
                         </div>
 
@@ -1020,10 +1064,19 @@
                         ` : ''}
                     </div>
 
-                    <div class="pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                    <div class="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
                         <span class="text-lg font-black text-gray-900">${formatCurrency(order.total)}</span>
-                        <div class="flex items-center gap-2">
-                            ${!isPaid ? `<button onclick="markOrderAsPaid('${order.id}')" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold text-xs px-3 py-2.5 rounded-xl transition"><i class="fa-solid fa-check"></i> Receber</button>` : ''}
+                        <div class="flex flex-wrap items-center gap-2">
+                            ${(!isPaid && !isNaConta) ? `
+                                <button onclick="moveOrderToAccount('${order.id}')" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs px-3 py-2.5 rounded-xl transition flex items-center gap-1" title="Marcar consumo na conta mensal do cliente">
+                                    <i class="fa-solid fa-book"></i> Jogar na Conta
+                                </button>
+                            ` : ''}
+                            ${!isPaid ? `
+                                <button onclick="markOrderAsPaid('${order.id}')" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold text-xs px-3 py-2.5 rounded-xl transition flex items-center gap-1">
+                                    <i class="fa-solid fa-check"></i> Receber
+                                </button>
+                            ` : ''}
                             <button onclick="printThermalReceipt('${order.id}', ${isQueue})" class="bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm px-4 py-2.5 rounded-xl shadow-sm transition flex items-center gap-2">
                                 <i class="fa-solid fa-print"></i>
                                 <span>${isQueue ? 'IMPRIMIR AGORA' : 'Reimprimir'}</span>
@@ -1034,11 +1087,21 @@
             `;
         }
 
+        window.moveOrderToAccount = async function(orderId) {
+            if (!db) return;
+            await updateDoc(doc(db, 'ragafood_orders', orderId), {
+                paymentStatus: 'NA_CONTA',
+                paymentMethod: 'Fiado - Mensal'
+            });
+            showToast("Pedido lançado na conta (fiado) do cliente!", "info");
+        };
+
         window.printThermalReceipt = async function(orderId, markAsPrinted = true) {
             const order = allOrders.find(o => o.id === orderId);
             if (!order) return;
 
             const isPaid = order.paymentStatus === 'PAGO';
+            const isNaConta = order.paymentStatus === 'NA_CONTA';
             const printArea = document.getElementById('print-area');
 
             const sortedItems = [...order.items].sort((a, b) => (CATEGORY_ORDER[a.category] || 9) - (CATEGORY_ORDER[b.category] || 9));
@@ -1068,6 +1131,10 @@
                     <span>${(order.deliveryFee || 0).toFixed(2).replace('.', ',')}</span>
                 </div>
             ` : '';
+
+            const statusReceiptTitle = isPaid
+                ? '*** PEDIDO PAGO ***'
+                : (isNaConta ? '*** NA CONTA (FIADO) ***' : '*** NAO PAGO (A COBRAR) ***');
 
             printArea.innerHTML = `
                 <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
@@ -1099,7 +1166,7 @@
                     <span>R$ ${order.total.toFixed(2).replace('.', ',')}</span>
                 </div>
                 <div style="border: 2px solid #000; text-align: center; padding: 6px; margin-bottom: 8px;">
-                    <div style="font-size: 15px; font-weight: 800;">${isPaid ? '*** PEDIDO PAGO ***' : '*** NAO PAGO (A COBRAR) ***'}</div>
+                    <div style="font-size: 15px; font-weight: 800;">${statusReceiptTitle}</div>
                     ${isPaid && order.paymentMethod ? `<div style="font-size: 11px; font-weight: 700;">FORMA: ${escapeHTML(order.paymentMethod.toUpperCase())}</div>` : ''}
                 </div>
             `;
@@ -1209,52 +1276,195 @@
             showToast("Item removido.", "info");
         };
 
+        window.onFilterDateChange = function() {
+            historyMonthPrefix = '';
+            renderHistory();
+        };
+
         window.setHistoryDatePreset = function(preset) {
             const dateInput = document.getElementById('filter-date');
+            historyMonthPrefix = '';
             if (preset === 'today') {
                 dateInput.value = getLocalDateStr(0);
             } else if (preset === 'yesterday') {
                 dateInput.value = getLocalDateStr(-1);
+            } else if (preset === 'month') {
+                dateInput.value = '';
+                historyMonthPrefix = getLocalDateStr(0).slice(0, 7);
             } else if (preset === 'all') {
                 dateInput.value = '';
             }
             renderHistory();
         };
 
-        function renderHistory() {
+        function getFilteredHistoryOrders() {
             const dateFilter = document.getElementById('filter-date').value;
             const searchFilter = document.getElementById('filter-search').value.toLowerCase().trim();
             const statusFilter = document.getElementById('filter-status').value;
-            const periodLabel = document.getElementById('history-period-label');
 
-            periodLabel.textContent = dateFilter
-                ? `Exibindo: ${formatDateBR(dateFilter)}`
-                : 'Exibindo: Todos os dias salvos';
-
-            const filtered = allOrders.filter(o => {
+            return allOrders.filter(o => {
                 if (dateFilter && o.dateStr !== dateFilter) return false;
+                if (!dateFilter && historyMonthPrefix && !(o.dateStr || '').startsWith(historyMonthPrefix)) return false;
                 if (searchFilter && !(o.customerName || '').toLowerCase().includes(searchFilter)) return false;
                 if (statusFilter !== 'TODOS' && o.paymentStatus !== statusFilter) return false;
                 return true;
             });
+        }
 
-            let totalGeral = 0, totalPago = 0, totalPendente = 0;
+        function renderHistory() {
+            const dateFilter = document.getElementById('filter-date').value;
+            const periodLabel = document.getElementById('history-period-label');
+
+            if (dateFilter) {
+                periodLabel.textContent = `Exibindo: ${formatDateBR(dateFilter)}`;
+            } else if (historyMonthPrefix) {
+                const [y, m] = historyMonthPrefix.split('-');
+                periodLabel.textContent = `Exibindo: Mês ${m}/${y}`;
+            } else {
+                periodLabel.textContent = 'Exibindo: Todos os dias salvos';
+            }
+
+            const filtered = getFilteredHistoryOrders();
+
+            let totalGeral = 0, totalPago = 0, totalFiado = 0, totalPendente = 0;
             filtered.forEach(o => {
                 totalGeral += o.total || 0;
                 if (o.paymentStatus === 'PAGO') totalPago += o.total || 0;
+                else if (o.paymentStatus === 'NA_CONTA') totalFiado += o.total || 0;
                 else totalPendente += o.total || 0;
             });
 
             document.getElementById('stat-total-geral').textContent = formatCurrency(totalGeral);
             document.getElementById('stat-qtd-pedidos').textContent = `${filtered.length} pedido(s)`;
             document.getElementById('stat-total-pago').textContent = formatCurrency(totalPago);
+            document.getElementById('stat-total-fiado').textContent = formatCurrency(totalFiado);
             document.getElementById('stat-total-pendente').textContent = formatCurrency(totalPendente);
+
+            const fiadoOrders = filtered.filter(o => o.paymentStatus === 'NA_CONTA');
+            const settleBtn = document.getElementById('btn-settle-fiado');
+            if (fiadoOrders.length > 0) {
+                settleBtn.classList.remove('hidden');
+                document.getElementById('btn-settle-fiado-label').textContent = `Quitar Fiado (${fiadoOrders.length} • ${formatCurrency(totalFiado)})`;
+            } else {
+                settleBtn.classList.add('hidden');
+            }
 
             const listEl = document.getElementById('history-list');
             listEl.innerHTML = filtered.length === 0
                 ? `<div class="text-center py-10 text-gray-400">Nenhum pedido encontrado para o filtro selecionado.</div>`
                 : filtered.map(order => createOrderCardHTML(order, false)).join('');
         }
+
+        function buildSheetRows(orders) {
+            const ordered = [...orders].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            return ordered.map(o => {
+                const sortedItems = [...(o.items || [])].sort((a, b) => (CATEGORY_ORDER[a.category] || 9) - (CATEGORY_ORDER[b.category] || 9));
+                const itemsText = sortedItems.map(i => `${i.qty}x ${i.name}`).join('; ');
+                const obsCombined = [
+                    ...splitObservationLines(o.dishObservations),
+                    ...splitObservationLines(o.observations)
+                ].join(' | ');
+                const deliveryVal = o.isDelivery ? (o.deliveryFee || 0).toFixed(2).replace('.', ',') : '0,00';
+                const totalVal = (o.total || 0).toFixed(2).replace('.', ',');
+                const statusCode = o.paymentStatus || 'NAO_PAGO';
+                const payMethod = statusCode === 'PAGO'
+                    ? (o.paymentMethod || 'PIX')
+                    : (statusCode === 'NA_CONTA' ? 'Fiado - Mensal' : '');
+
+                return [
+                    formatDateBR(o.dateStr),
+                    o.timeStr || '',
+                    `#${o.orderNumber || ''}`,
+                    o.customerName || '',
+                    itemsText,
+                    o.riceType || '',
+                    obsCombined,
+                    deliveryVal,
+                    totalVal,
+                    statusCode,
+                    payMethod
+                ];
+            });
+        }
+
+        window.copyFilteredForSheets = async function() {
+            const filtered = getFilteredHistoryOrders();
+            if (filtered.length === 0) {
+                showToast("Nenhum pedido no filtro atual para copiar.", "error");
+                return;
+            }
+            const rows = buildSheetRows(filtered);
+            const tsv = rows.map(r => r.map(cell => String(cell).replace(/\t|\r?\n/g, ' ')).join('\t')).join('\n');
+
+            try {
+                await navigator.clipboard.writeText(tsv);
+                showToast(`${rows.length} linha(s) copiada(s)! Cole na aba Lancamentos do Google Sheets (Ctrl+V).`, "success");
+            } catch (e) {
+                showToast("Não foi possível copiar automaticamente. Use o botão Baixar CSV.", "error");
+            }
+        };
+
+        window.exportFilteredCSV = function() {
+            const filtered = getFilteredHistoryOrders();
+            if (filtered.length === 0) {
+                showToast("Nenhum pedido no filtro atual para exportar.", "error");
+                return;
+            }
+            const headers = [
+                'Data', 'Hora', 'Pedido #', 'Cliente', 'Itens',
+                'Arroz', 'Observações', 'Entrega (R$)', 'Valor Total (R$)',
+                'Status', 'Forma Pagamento'
+            ];
+            const rows = buildSheetRows(filtered);
+            const csvLines = [headers, ...rows].map(row =>
+                row.map(val => `"${String(val).replace(/"/g, '""')}"`).join(';')
+            );
+            const csvContent = '\uFEFF' + csvLines.join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `ragafood_lancamentos_${todayStr}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast(`Planilha CSV exportada (${rows.length} pedido(s))!`, "success");
+        };
+
+        window.openSettleFiadoModal = function() {
+            const fiadoOrders = getFilteredHistoryOrders().filter(o => o.paymentStatus === 'NA_CONTA');
+            if (fiadoOrders.length === 0) return;
+            const total = fiadoOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+
+            document.getElementById('modal-content').innerHTML = `
+                <h3 class="text-lg font-extrabold text-gray-900 mb-1">Quitar Pedidos Na Conta (Fiado)</h3>
+                <p class="text-xs text-gray-600 mb-4">
+                    Você vai marcar <strong>${fiadoOrders.length} pedido(s)</strong> (total de <strong>${formatCurrency(total)}</strong>) como <strong>PAGO</strong>. Escolha a forma de pagamento:
+                </p>
+                <div class="grid grid-cols-2 gap-2 my-4">
+                    <button onclick="confirmSettleFiadoBatch('PIX')" class="py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm">PIX</button>
+                    <button onclick="confirmSettleFiadoBatch('Dinheiro')" class="py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm">Dinheiro</button>
+                    <button onclick="confirmSettleFiadoBatch('Cartão')" class="py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm">Cartão</button>
+                    <button onclick="confirmSettleFiadoBatch('Outro')" class="py-3 rounded-xl bg-gray-700 text-white font-extrabold text-sm">Outro</button>
+                </div>
+                <button onclick="closeModal()" class="w-full py-2 rounded-xl font-bold text-sm text-gray-600">Cancelar</button>
+            `;
+            document.getElementById('modal-container').classList.remove('hidden');
+        };
+
+        window.confirmSettleFiadoBatch = async function(method) {
+            if (!db) return;
+            const fiadoOrders = getFilteredHistoryOrders().filter(o => o.paymentStatus === 'NA_CONTA');
+            for (const order of fiadoOrders) {
+                await updateDoc(doc(db, 'ragafood_orders', order.id), {
+                    paymentStatus: 'PAGO',
+                    paymentMethod: method
+                });
+            }
+            showToast(`${fiadoOrders.length} pedido(s) quitado(s) como ${method}!`, "success");
+            closeModal();
+        };
 
         window.markOrderAsPaid = function(orderId) {
             document.getElementById('modal-content').innerHTML = `
