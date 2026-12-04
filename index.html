@@ -23,7 +23,7 @@
             touch-action: manipulation;
         }
 
-        input[type="text"], input[type="number"], input[type="date"], select {
+        input[type="text"], input[type="number"], input[type="date"], select, textarea {
             font-size: 16px;
         }
 
@@ -173,11 +173,14 @@
                             </div>
 
                             <div>
-                                <label for="prato-obs" class="block text-xs font-extrabold text-orange-950 uppercase tracking-wide mb-1.5">
-                                    <i class="fa-solid fa-ban text-red-600 mr-1"></i> Retirar algo / Observação do Prato
-                                </label>
-                                <input type="text" id="prato-obs" placeholder="Ex: Sem cebola, sem feijão, sem salada..." 
-                                    class="w-full px-3.5 py-2.5 rounded-xl border border-orange-300 focus:border-orange-600 focus:outline-none bg-white font-medium">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <label for="prato-obs" class="block text-xs font-extrabold text-orange-950 uppercase tracking-wide">
+                                        <i class="fa-solid fa-ban text-red-600 mr-1"></i> Retirar algo / Observação do Prato
+                                    </label>
+                                    <span class="text-[11px] text-gray-500">Aperte Enter para nova linha</span>
+                                </div>
+                                <textarea id="prato-obs" rows="3" placeholder="Ex:&#10;Sem cebola&#10;Sem feijão&#10;Sem salada" 
+                                    class="w-full px-3.5 py-2.5 rounded-xl border border-orange-300 focus:border-orange-600 focus:outline-none bg-white font-medium leading-snug resize-y"></textarea>
                             </div>
                         </div>
                     </div>
@@ -272,9 +275,12 @@
                     </div>
 
                     <div>
-                        <label for="pedido-obs" class="block text-xs font-bold text-gray-700 uppercase mb-1">Observações Gerais (Ex: Talheres, troco, endereço...)</label>
-                        <input type="text" id="pedido-obs" placeholder="Digite aqui alguma observação geral..." 
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:border-orange-500 focus:outline-none bg-white">
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="pedido-obs" class="block text-xs font-bold text-gray-700 uppercase">Observações Gerais (Ex: Talheres, troco, endereço...)</label>
+                            <span class="text-[11px] text-gray-500">Enter para pular linha</span>
+                        </div>
+                        <textarea id="pedido-obs" rows="3" placeholder="Ex:&#10;Mandar talheres&#10;Troco para R$ 50,00&#10;Entregar na portaria" 
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:border-orange-500 focus:outline-none bg-white leading-snug resize-y"></textarea>
                     </div>
                 </div>
 
@@ -497,6 +503,22 @@
         const todayStr = getLocalDateStr(0);
         document.getElementById('filter-date').value = todayStr;
 
+        function escapeHTML(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function splitObservationLines(text) {
+            return String(text || '')
+                .split(/\r?\n/)
+                .map(line => line.trim())
+                .filter(Boolean);
+        }
+
         function loadLocalSettings() {
             try {
                 const saved = JSON.parse(localStorage.getItem(LOCAL_SETTINGS_KEY) || '{}');
@@ -703,8 +725,8 @@
                     return `
                         <div class="flex items-center justify-between p-3.5 rounded-2xl border-2 transition ${selectedClass}">
                             <div class="pr-2 flex-1 cursor-pointer" onclick="updateCart('${item.id}', 1)">
-                                <h4 class="font-bold text-gray-900 text-sm sm:text-base leading-snug">${item.name}</h4>
-                                ${item.desc ? `<p class="text-xs text-gray-500 line-clamp-1 mt-0.5">${item.desc}</p>` : ''}
+                                <h4 class="font-bold text-gray-900 text-sm sm:text-base leading-snug">${escapeHTML(item.name)}</h4>
+                                ${item.desc ? `<p class="text-xs text-gray-500 line-clamp-1 mt-0.5">${escapeHTML(item.desc)}</p>` : ''}
                                 <span class="inline-block mt-1 font-extrabold text-sm text-${accentColor}-700">${formatCurrency(item.price)}</span>
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
@@ -793,7 +815,7 @@
                         <div class="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-gray-200">
                             <div class="flex items-center gap-2">
                                 <span class="bg-gray-800 text-white text-xs font-extrabold px-2 py-0.5 rounded-md">${qty}x</span>
-                                <span class="font-bold text-gray-800">${item.name}</span>
+                                <span class="font-bold text-gray-800">${escapeHTML(item.name)}</span>
                             </div>
                             <span class="font-extrabold text-gray-900">${formatCurrency(subtotal)}</span>
                         </div>
@@ -883,14 +905,17 @@
             const orderNumber = 100 + todayOrders.length + 1;
             const orderId = 'ord_' + Date.now();
 
+            const normalizedDishObs = splitObservationLines(document.getElementById('prato-obs').value).join('\n');
+            const normalizedGeneralObs = splitObservationLines(document.getElementById('pedido-obs').value).join('\n');
+
             const newOrder = {
                 id: orderId,
                 orderNumber,
                 customerName,
                 items: itemsList,
                 riceType: selectedRice,
-                dishObservations: document.getElementById('prato-obs').value.trim(),
-                observations: document.getElementById('pedido-obs').value.trim(),
+                dishObservations: normalizedDishObs,
+                observations: normalizedGeneralObs,
                 isDelivery,
                 deliveryFee,
                 total,
@@ -935,7 +960,7 @@
                 : recentPrinted.map(order => `
                     <div class="flex items-center justify-between bg-gray-50 px-4 py-3 rounded-xl border border-gray-200">
                         <div>
-                            <span class="font-black text-gray-800">#${order.orderNumber} - ${order.customerName}</span>
+                            <span class="font-black text-gray-800">#${order.orderNumber} - ${escapeHTML(order.customerName)}</span>
                             <span class="text-xs text-gray-500 ml-2">${order.timeStr} • ${formatCurrency(order.total)}</span>
                         </div>
                         <button onclick="printThermalReceipt('${order.id}', false)" class="bg-white hover:bg-gray-100 border border-gray-300 text-gray-800 font-bold text-xs px-3 py-2 rounded-lg flex items-center gap-1.5">
@@ -948,24 +973,27 @@
         function createOrderCardHTML(order, isQueue) {
             const isPaid = order.paymentStatus === 'PAGO';
             const sortedItems = [...(order.items || [])].sort((a, b) => (CATEGORY_ORDER[a.category] || 9) - (CATEGORY_ORDER[b.category] || 9));
+            const dishObsLines = splitObservationLines(order.dishObservations);
+            const generalObsLines = splitObservationLines(order.observations);
+
             return `
                 <div class="bg-white border-2 ${isQueue ? 'border-orange-400 shadow-md' : 'border-gray-200'} rounded-2xl p-4 flex flex-col justify-between gap-4">
                     <div>
                         <div class="flex items-start justify-between gap-2 border-b border-gray-100 pb-2.5">
                             <div>
                                 <span class="text-xs font-extrabold text-orange-600 uppercase">Pedido #${order.orderNumber} • ${formatDateBR(order.dateStr)} ${order.timeStr}</span>
-                                <h4 class="text-lg font-black text-gray-900 leading-tight mt-0.5">${order.customerName}</h4>
+                                <h4 class="text-lg font-black text-gray-900 leading-tight mt-0.5">${escapeHTML(order.customerName)}</h4>
                                 ${order.isDelivery ? `<span class="inline-block mt-1 px-2 py-0.5 rounded bg-orange-100 text-orange-800 text-[11px] font-extrabold"><i class="fa-solid fa-motorcycle mr-1"></i> ENTREGA (${formatCurrency(order.deliveryFee || 0)})</span>` : ''}
                             </div>
                             <span class="px-2.5 py-1 rounded-lg text-xs font-black uppercase ${isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}">
-                                ${isPaid ? `PAGO (${order.paymentMethod || ''})` : 'NÃO PAGO'}
+                                ${isPaid ? `PAGO (${escapeHTML(order.paymentMethod || '')})` : 'NÃO PAGO'}
                             </span>
                         </div>
 
                         <ul class="mt-3 space-y-1 text-sm">
                             ${sortedItems.map(i => `
                                 <li class="flex justify-between">
-                                    <span><strong class="font-extrabold">${i.qty}x</strong> ${i.name}</span>
+                                    <span><strong class="font-extrabold">${i.qty}x</strong> ${escapeHTML(i.name)}</span>
                                     <span class="text-gray-600 font-semibold">${formatCurrency(i.subtotal)}</span>
                                 </li>
                             `).join('')}
@@ -977,9 +1005,19 @@
                             ` : ''}
                         </ul>
 
-                        ${order.riceType ? `<div class="mt-2.5 bg-amber-50 border border-amber-300 text-amber-950 text-xs p-2 rounded-lg font-bold"><strong>ARROZ:</strong> ${order.riceType}</div>` : ''}
-                        ${order.dishObservations ? `<div class="mt-2 bg-orange-50 border border-orange-200 text-orange-950 text-xs p-2 rounded-lg font-semibold"><strong>OBS PRATO:</strong> ${order.dishObservations}</div>` : ''}
-                        ${order.observations ? `<div class="mt-2 bg-yellow-50 border border-yellow-200 text-yellow-900 text-xs p-2 rounded-lg font-semibold"><strong>OBS GERAL:</strong> ${order.observations}</div>` : ''}
+                        ${order.riceType ? `<div class="mt-2.5 bg-amber-50 border border-amber-300 text-amber-950 text-xs p-2 rounded-lg font-bold"><strong>ARROZ:</strong> ${escapeHTML(order.riceType)}</div>` : ''}
+                        ${dishObsLines.length > 0 ? `
+                            <div class="mt-2 bg-orange-50 border border-orange-200 text-orange-950 text-xs p-2 rounded-lg font-semibold">
+                                <strong class="block mb-0.5">OBS PRATO:</strong>
+                                <div class="space-y-0.5">${dishObsLines.map(line => `<div>• ${escapeHTML(line)}</div>`).join('')}</div>
+                            </div>
+                        ` : ''}
+                        ${generalObsLines.length > 0 ? `
+                            <div class="mt-2 bg-yellow-50 border border-yellow-200 text-yellow-900 text-xs p-2 rounded-lg font-semibold">
+                                <strong class="block mb-0.5">OBS GERAL:</strong>
+                                <div class="space-y-0.5">${generalObsLines.map(line => `<div>• ${escapeHTML(line)}</div>`).join('')}</div>
+                            </div>
+                        ` : ''}
                     </div>
 
                     <div class="pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
@@ -1007,10 +1045,20 @@
             const hasDish = sortedItems.some(i => i.category === 'prato');
             const lastDishIndex = sortedItems.reduce((lastIdx, item, idx) => item.category === 'prato' ? idx : lastIdx, -1);
 
-            const dishNotesHTML = (order.riceType || order.dishObservations) ? `
+            const dishObsLines = splitObservationLines(order.dishObservations);
+            const generalObsLines = splitObservationLines(order.observations);
+
+            const dishNotesHTML = (order.riceType || dishObsLines.length > 0) ? `
                 <div style="padding-left: 10px; margin-top: 3px; margin-bottom: 4px; border-left: 2px solid #000; font-size: 11px; font-weight: 800;">
-                    ${order.riceType ? `<div>- ARROZ: ${order.riceType.toUpperCase()}</div>` : ''}
-                    ${order.dishObservations ? `<div>- OBS: ${order.dishObservations.toUpperCase()}</div>` : ''}
+                    ${order.riceType ? `<div>- ARROZ: ${escapeHTML(order.riceType.toUpperCase())}</div>` : ''}
+                    ${dishObsLines.map(line => `<div>- ${escapeHTML(line.toUpperCase())}</div>`).join('')}
+                </div>
+            ` : '';
+
+            const generalObsHTML = generalObsLines.length > 0 ? `
+                <div style="border: 1px solid #000; padding: 4px; margin-bottom: 6px; font-weight: 700; font-size: 12px;">
+                    <div style="font-weight: 800; margin-bottom: 2px;">OBS GERAL:</div>
+                    ${generalObsLines.map(line => `<div>- ${escapeHTML(line.toUpperCase())}</div>`).join('')}
                 </div>
             ` : '';
 
@@ -1029,14 +1077,14 @@
                 </div>
                 <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
                     <div style="font-size: 12px; font-weight: 700;">PEDIDO: #${order.orderNumber}</div>
-                    <div style="font-size: 15px; font-weight: 800; margin-top: 2px; text-transform: uppercase;">CLIENTE: ${order.customerName}</div>
+                    <div style="font-size: 15px; font-weight: 800; margin-top: 2px; text-transform: uppercase;">CLIENTE: ${escapeHTML(order.customerName)}</div>
                 </div>
                 <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
                     <div style="font-weight: 800; font-size: 11px; margin-bottom: 4px;">QTD  ITEM                      VALOR</div>
                     ${sortedItems.map((item, idx) => `
                         <div style="margin-bottom: 4px;">
                             <div style="display: flex; justify-content: space-between; font-weight: 700;">
-                                <span>${item.qty}x ${item.name}</span>
+                                <span>${item.qty}x ${escapeHTML(item.name)}</span>
                                 <span>${item.subtotal.toFixed(2).replace('.', ',')}</span>
                             </div>
                             ${idx === lastDishIndex ? dishNotesHTML : ''}
@@ -1045,14 +1093,14 @@
                     ${!hasDish ? dishNotesHTML : ''}
                     ${deliveryLineHTML}
                 </div>
-                ${order.observations ? `<div style="border: 1px solid #000; padding: 4px; margin-bottom: 6px; font-weight: 700; font-size: 12px;">OBS GERAL: ${order.observations.toUpperCase()}</div>` : ''}
+                ${generalObsHTML}
                 <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: 800; margin-bottom: 8px;">
                     <span>TOTAL:</span>
                     <span>R$ ${order.total.toFixed(2).replace('.', ',')}</span>
                 </div>
                 <div style="border: 2px solid #000; text-align: center; padding: 6px; margin-bottom: 8px;">
                     <div style="font-size: 15px; font-weight: 800;">${isPaid ? '*** PEDIDO PAGO ***' : '*** NAO PAGO (A COBRAR) ***'}</div>
-                    ${isPaid && order.paymentMethod ? `<div style="font-size: 11px; font-weight: 700;">FORMA: ${order.paymentMethod.toUpperCase()}</div>` : ''}
+                    ${isPaid && order.paymentMethod ? `<div style="font-size: 11px; font-weight: 700;">FORMA: ${escapeHTML(order.paymentMethod.toUpperCase())}</div>` : ''}
                 </div>
             `;
 
@@ -1079,7 +1127,7 @@
                     : items.map(item => `
                         <div class="flex items-center justify-between p-3.5 rounded-xl border ${item.active !== false ? 'bg-white border-gray-200' : 'bg-gray-100 border-gray-200 opacity-60'}">
                             <div class="pr-2">
-                                <span class="font-bold text-gray-900 text-sm">${item.name}</span>
+                                <span class="font-bold text-gray-900 text-sm">${escapeHTML(item.name)}</span>
                                 <span class="block text-xs font-extrabold text-orange-600">${formatCurrency(item.price)}</span>
                             </div>
                             <div class="flex items-center gap-1.5">
@@ -1114,7 +1162,7 @@
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Nome *</label>
-                        <input type="text" id="m-name" required value="${item?.name || ''}" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 font-bold">
+                        <input type="text" id="m-name" required value="${escapeHTML(item?.name || '')}" class="w-full px-3 py-2.5 rounded-xl border border-gray-300 font-bold">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Preço (R$) *</label>
@@ -1122,7 +1170,7 @@
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Descrição</label>
-                        <input type="text" id="m-desc" value="${item?.desc || ''}" class="w-full px-3 py-2.5 rounded-xl border border-gray-300">
+                        <input type="text" id="m-desc" value="${escapeHTML(item?.desc || '')}" class="w-full px-3 py-2.5 rounded-xl border border-gray-300">
                     </div>
                     <div class="flex justify-end gap-2 pt-2">
                         <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl font-bold text-sm text-gray-600">Cancelar</button>
